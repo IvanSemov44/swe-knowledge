@@ -24,6 +24,38 @@ This file tracks the exact things that tripped you up — which is what intervie
 
 <!-- AI: add entries below after each session -->
 
+## 2026-05-28
+**Topic:** DDD — Domain event dispatch mechanism
+**What happened:** Traced the full flow from HTTP to DB but skipped the critical step: domain events are dispatched inside `DbContext.SaveChangesAsync` override via MediatR, not in the behavior or handler directly.
+**Root cause:** Knew domain events exist on the aggregate but didn't know the trigger point — the SaveChangesAsync override that collects events from ChangeTracker, commits domain state, then dispatches via mediator.Publish().
+**Fix / key insight:** SaveChangesAsync: (1) collect events from ChangeTracker, (2) clear them, (3) base.SaveChangesAsync() — domain state hits DB, (4) mediator.Publish() each event in-process. The domain event handler then stages the outbox row — no SaveChangesAsync inside the handler, so everything commits in one call.
+**Revisit:** mid/event-driven-flow.md
+**Revisit by:** 2026-06-02
+
+## 2026-05-28
+**Topic:** DDD — Public setter is a DDD violation
+**What happened:** Given `public string DiscountCode { get; set; }`, missed that the public setter is the critical violation. Caught "no validation" and "should be a Value Object" but not the setter.
+**Root cause:** Understands the rule "logic belongs on the entity" but didn't see the setter as a bypass mechanism — public setter makes the domain method optional, not enforced.
+**Fix / key insight:** Private setter = state changes can ONLY happen through domain methods. Without `private set`, `order.DiscountCode = "SAVE20"` bypasses `ApplyDiscount()` entirely. Always: `public DiscountCode? DiscountCode { get; private set; }`.
+**Revisit:** mid/ddd.md
+**Revisit by:** 2026-06-02
+
+## 2026-05-28
+**Topic:** CQRS — ValidationBehavior implementation
+**What happened:** Could not write the ValidationBehavior class from scratch. Knows it exists and what it does conceptually but can't produce the code.
+**Root cause:** Never written it from scratch. Missing: interface name (IPipelineBehavior<TRequest, TResponse>), generic constraint (where TRequest : IRequest<TResponse>), injection of IEnumerable<IValidator<TRequest>>, ValidationContext<TRequest>, and the next() delegate pattern.
+**Fix / key insight:** Inject IEnumerable<IValidator<TRequest>> — DI gives all validators for this type. Create ValidationContext<TRequest>(request). Run all validators, collect failures. If any → throw ValidationException. Else → return await next().
+**Revisit:** mid/cqrs.md
+**Revisit by:** 2026-06-02
+
+## 2026-05-28
+**Topic:** Delegates — foundational gap
+**What happened:** Did not know what a delegate is at all. The word had no meaning.
+**Root cause:** Never studied delegates explicitly. Was using lambdas (which ARE delegates) without knowing the underlying concept.
+**Fix / key insight:** A delegate is a variable that holds a method — same as JS first-class functions. Func<T,R> = built-in delegate returning R. Action<T> = void delegate. Every lambda is a delegate. RequestHandlerDelegate<T> in MediatR = Func<Task<T>>. Calling next() = calling the rest of the pipeline wrapped in one function.
+**Revisit:** my-stack/csharp.md (Delegates section)
+**Revisit by:** 2026-06-02
+
 ## 2026-04-09
 **Topic:** React Native — FlatList vs ScrollView
 **What happened:** Said FlatList is "more complex and heavy" — correct direction but missed the key reason: virtualization.

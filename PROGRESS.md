@@ -193,19 +193,19 @@ Update this file after every study session. Be honest.
 - `[b]` When to use in-process call vs integration event
 
 ### CQRS + MediatR
-- `[b]` Command vs Query separation
-- `[b]` MediatR pipeline behaviors
-- `[b]` Validation pipeline behavior
+- `[c]` Command vs Query separation
+- `[b]` MediatR pipeline behaviors — gap: can't write ValidationBehavior from scratch
+- `[b]` Validation pipeline behavior — gap: can't write from scratch
 - `[~]` Event sourcing basics
 - `[b]` Outbox pattern
 
 ### Event-Driven Flow
 - `[b]` Full event flow — domain event → outbox → RabbitMQ → consumer → inbox
 - `[b]` Outbox pattern — manual implementation
-- `[ ]` MassTransit built-in Outbox setup
-- `[b]` Inbox pattern — idempotent consumer
+- `[b]` MassTransit built-in Outbox setup
+- `[b]` Inbox pattern — idempotent consumer (gap: atomicity of process + inbox write)
 - `[b]` Dead Letter Queue — configuration and monitoring
-- `[ ]` MassTransit consumer setup
+- `[b]` MassTransit consumer setup
 - `[b]` Saga basics — state machine for long-running workflows
 - `[ ]` RabbitMQ + Docker setup
 
@@ -418,7 +418,7 @@ Update this file after every study session. Be honest.
 - `[c]` async/await, Task
 - `[c]` LINQ
 - `[b]` Generics
-- `[b]` Delegates, events, Func/Action
+- `[b]` Delegates, events, Func/Action — Expression<Func<>>, chain pattern
 - `[b]` IDisposable, using pattern
 - `[~]` Span<T>, Memory<T>
 - `[ ]` Source generators
@@ -493,12 +493,16 @@ Update this file after every study session. Be honest.
 
 ### ASP.NET Core
 - `[c]` Controllers, routing, model binding
-- `[b]` Middleware pipeline
+- `[b]` Middleware pipeline — delegate chain, app.Use/Run/Map, IMiddleware vs convention
 - `[b]` Dependency Injection (lifetimes: Singleton/Scoped/Transient)
-- `[b]` Filters (action, exception, validation)
+- `[b]` Filters (action, exception, validation) — OnActionExecuting/Executed, async filter
 - `[b]` Configuration (appsettings, environment)
+- `[b]` Program.cs full picture — what lives where and why
 - `[~]` Minimal APIs
+- `[~]` Reverse proxy / nginx — concept clear, never configured one
+- `[~]` API Gateway — concept clear, YARP exists
 - `[ ]` SignalR
+- `[ ]` Output caching, response compression
 
 ### React
 - `[c]` JSX, components, props
