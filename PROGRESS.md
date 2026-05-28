@@ -493,12 +493,16 @@ Update this file after every study session. Be honest.
 
 ### ASP.NET Core
 - `[c]` Controllers, routing, model binding
-- `[b]` Middleware pipeline
+- `[b]` Middleware pipeline — delegate chain, app.Use/Run/Map, IMiddleware vs convention
 - `[b]` Dependency Injection (lifetimes: Singleton/Scoped/Transient)
-- `[b]` Filters (action, exception, validation)
+- `[b]` Filters (action, exception, validation) — OnActionExecuting/Executed, async filter
 - `[b]` Configuration (appsettings, environment)
+- `[b]` Program.cs full picture — what lives where and why
 - `[~]` Minimal APIs
+- `[~]` Reverse proxy / nginx — concept clear, never configured one
+- `[~]` API Gateway — concept clear, YARP exists
 - `[ ]` SignalR
+- `[ ]` Output caching, response compression
 
 ### React
 - `[c]` JSX, components, props

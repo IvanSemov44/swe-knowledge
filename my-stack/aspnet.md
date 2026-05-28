@@ -90,35 +90,110 @@ app.UseMiddleware<RequestLoggingMiddleware>();
 
 ---
 
-## Filters
+## Middleware — How the Chain Actually Works
 
-Run at specific points in the MVC pipeline (before/after action execution).
+Middleware is a chain of nested delegates. `RequestDelegate = Func<HttpContext, Task>`.
 
-| Filter | When it runs |
-|---|---|
-| `IActionFilter` | Before / after action method |
-| `IExceptionFilter` | When unhandled exception occurs |
-| `IAuthorizationFilter` | Before model binding |
-| `IResultFilter` | Before / after result execution |
+Each `app.Use()` wraps the current chain in a new function. The last registered runs first:
 
 ```csharp
-// Validation filter — used in your E-commerce project
+// app.Run() = terminal, never calls next
+// app.Use()  = calls next, continues chain
+// app.Map()  = branches on path prefix
+
+app.Use(async (ctx, next) =>
+{
+    // before — runs on the way IN
+    await next(ctx);
+    // after  — runs on the way OUT (after everything below finished)
+});
+```
+
+Two ways to write middleware:
+
+```csharp
+// 1. Convention-based — Singleton, RequestDelegate injected via constructor
+public class LoggingMiddleware
+{
+    private readonly RequestDelegate _next;
+    public LoggingMiddleware(RequestDelegate next) => _next = next;
+    public async Task InvokeAsync(HttpContext ctx) => await _next(ctx);
+}
+
+// 2. IMiddleware — resolved from DI per request, can use Scoped services safely
+public class LoggingMiddleware : IMiddleware
+{
+    private readonly ILogger<LoggingMiddleware> _logger; // Scoped — works here
+    public async Task InvokeAsync(HttpContext ctx, RequestDelegate next)
+    {
+        _logger.LogInformation("Before");
+        await next(ctx);
+        _logger.LogInformation("After {Status}", ctx.Response.StatusCode);
+    }
+}
+// Must register: services.AddScoped<LoggingMiddleware>();
+```
+
+---
+
+## Filters
+
+Filters live *inside* the MVC layer — they only run for controller actions. Middleware runs for every request.
+
+```
+Middleware pipeline  ← every request (static files, 404s, health checks)
+  └── MapControllers
+        └── Filter pipeline  ← only controller requests
+              Authorization filter
+                Action filters   ← OnActionExecuting / OnActionExecuted
+                  Action method
+                Result filters   ← OnResultExecuting / OnResultExecuted
+              Exception filters  ← only if exception thrown
+```
+
+| Filter | Runs when |
+|---|---|
+| `IAuthorizationFilter` | Before model binding — can short-circuit with 401 |
+| `IActionFilter` | Before / after action method — your `[ValidationFilter]` |
+| `IResultFilter` | Before / after IActionResult.ExecuteResult() |
+| `IExceptionFilter` | Unhandled exception in the filter pipeline |
+
+```csharp
+// Sync version
 public class ValidationFilter : IActionFilter
 {
     public void OnActionExecuting(ActionExecutingContext context)
     {
         if (!context.ModelState.IsValid)
-        {
             context.Result = new BadRequestObjectResult(context.ModelState);
-        }
+            // setting Result here skips the action entirely
     }
-
     public void OnActionExecuted(ActionExecutedContext context) { }
+}
+
+// Async version — use this when you need async work or DI services
+public class ValidationFilter : IAsyncActionFilter
+{
+    public async Task OnActionExecutionAsync(
+        ActionExecutingContext context,
+        ActionExecutionDelegate next)  // same delegate pattern as middleware
+    {
+        if (!context.ModelState.IsValid)
+        {
+            context.Result = new UnprocessableEntityObjectResult(context.ModelState);
+            return; // don't call next — action skipped
+        }
+        await next(); // run the action
+    }
 }
 
 // Register globally
 builder.Services.AddControllers(options =>
     options.Filters.Add<ValidationFilter>());
+
+// Or per action/controller with attribute
+[ValidationFilter]
+public class OrdersController : ControllerBase { }
 ```
 
 ---
@@ -213,6 +288,34 @@ app.MapGet("/api/orders/{id}", async (Guid id, IMediator mediator) =>
 Minimal APIs are lighter — no controller overhead. Good for small services or microservices. Controllers are better for larger APIs with filters, versioning, Swagger.
 
 ---
+
+## Infrastructure Around Your API
+
+```
+Internet
+  → CDN (static assets — never reach your server)
+  → Load Balancer
+  → Reverse Proxy (nginx / YARP)
+      ← terminates TLS/SSL
+      ← rewrites X-Forwarded-For, X-Forwarded-Proto headers
+      ← can serve static files from disk
+      ← load balances across multiple Kestrel instances
+  → Kestrel (built-in .NET web server)
+  → ASP.NET Core middleware pipeline
+```
+
+**Reverse proxy:** sits in front of your server. Clients talk to it, it forwards to Kestrel. On Render/Railway/Fly.io this is already done for you.
+
+**API Gateway:** reverse proxy + routing to multiple services. Only needed in microservices. YARP is the .NET option — a reverse proxy written as a .NET library (C# config instead of nginx config).
+
+**Required when using a reverse proxy:**
+```csharp
+// Before UseAuthentication — tells ASP.NET Core to trust X-Forwarded-* headers
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
+```
 
 ## Gaps to Fill Next
 
