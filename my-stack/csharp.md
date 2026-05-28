@@ -185,18 +185,128 @@ public T Max<T>(T a, T b) where T : IComparable<T> => a.CompareTo(b) >= 0 ? a : 
 
 ## Delegates, Func, Action, Events
 
+A delegate is a variable that holds a method. The same idea as JavaScript first-class functions — you can store, pass, and call methods as values.
+
 ```csharp
-// Func<TInput, TOutput> — delegate that returns a value
-Func<int, int, int> add = (a, b) => a + b;
-var result = add(3, 4); // 7
+// Declare a delegate TYPE (defines the method shape it accepts)
+delegate int MathOperation(int a, int b);
 
-// Action<T> — delegate with no return value
-Action<string> log = message => Console.WriteLine(message);
+// Any method matching that shape can be stored
+int Add(int a, int b) => a + b;
+MathOperation op = Add;
+op(3, 5); // 8
+```
 
-// Events (Observer pattern)
+In practice, you almost never declare your own delegate type. Use the built-in ones:
+
+```csharp
+// Func<inputs..., output> — returns something
+Func<int, bool>      isEven = n => n % 2 == 0;
+Func<string, int>    length = s => s.Length;
+Func<int, int, int>  add    = (a, b) => a + b;
+
+// Action<inputs> — returns void
+Action<string>  log   = msg => Console.WriteLine(msg);
+Action          greet = () => Console.WriteLine("hi");
+
+// Predicate<T> — shorthand for Func<T, bool>
+Predicate<int>  isEven2 = n => n % 2 == 0;
+```
+
+Reading `Func<A, B, C>`: **last type = return type**, everything before = inputs.
+
+### Every Lambda Is a Delegate
+
+```csharp
+// These are identical:
+users.Where(u => u.Age > 18);
+
+bool IsAdult(User u) => u.Age > 18;
+users.Where(IsAdult);
+```
+
+The lambda `u => u.Age > 18` is a `Func<User, bool>` delegate written inline.
+
+### Expression<Func<T>> — Code as Data (EF Core)
+
+```csharp
+// Func<User, bool> — runs AS CODE in memory
+IEnumerable<User> result = users.Where(u => u.Age > 18);
+// loads ALL users, filters in C#
+
+// Expression<Func<User, bool>> — stored as DATA, translated to SQL
+IQueryable<User> result = _context.Users.Where(u => u.Age > 18);
+// SQL: SELECT * FROM Users WHERE Age > 18
+```
+
+EF Core doesn't execute the lambda — it reads its expression tree and generates SQL.
+`IQueryable` uses `Expression<Func<>>`. `IEnumerable` uses `Func<>`. Same syntax, different behaviour.
+
+### Delegates In Your Project
+
+```csharp
+// MediatR — RequestHandlerDelegate<T> = Func<Task<T>>
+// "next" holds the entire remaining pipeline as one callable thing
+public async Task<TResponse> Handle(TRequest request,
+    RequestHandlerDelegate<TResponse> next, CancellationToken ct)
+{
+    // before
+    var response = await next(); // calls everything after this behavior
+    // after
+    return response;
+}
+
+// ASP.NET Core — RequestDelegate = Func<HttpContext, Task>
+app.Use(async (context, next) =>
+{
+    // before
+    await next(context); // calls next middleware
+    // after
+});
+```
+
+Both use the same pattern: a chain of delegates where each one wraps and calls the next.
+
+### How the Chain Is Built
+
+```csharp
+// MediatR builds this internally (simplified):
+RequestHandlerDelegate<TResponse> pipeline = () => handler.Handle(request, ct);
+
+foreach (var behavior in behaviors.Reverse())
+{
+    var next = pipeline;   // capture BEFORE overwriting (closure rule)
+    pipeline = () => behavior.Handle(request, next, ct);
+}
+
+await pipeline(); // runs: Logging → Validation → Transaction → Handler
+```
+
+The `var next = pipeline` capture is critical. Without it, all behaviors reference the same variable and call themselves infinitely.
+
+### Events
+
+Events are delegates with two restrictions: only the owning class can invoke them; outside callers can only subscribe/unsubscribe.
+
+```csharp
 public event EventHandler<OrderPlacedEventArgs>? OrderPlaced;
-protected virtual void OnOrderPlaced(OrderPlacedEventArgs e)
-    => OrderPlaced?.Invoke(this, e);
+// EventHandler = delegate void EventHandler(object sender, EventArgs e)
+
+OrderPlaced?.Invoke(this, args); // only inside the class
+order.OrderPlaced += OnOrderPlaced; // outside: subscribe only
+```
+
+### The Full Family
+
+```
+delegate                         raw concept — variable holding a method
+  Func<T, R>                     returns something
+  Action<T>                      returns void
+  Predicate<T>                   Func<T, bool> shorthand
+  Expression<Func<T, R>>         code as data (EF Core SQL generation)
+  RequestDelegate                ASP.NET Core: Func<HttpContext, Task>
+  RequestHandlerDelegate<T>      MediatR: Func<Task<T>>
+  EventHandler                   C# events: delegate void(object, EventArgs)
 ```
 
 ---
