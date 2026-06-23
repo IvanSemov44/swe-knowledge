@@ -48,6 +48,14 @@ This file tracks the exact things that tripped you up — which is what intervie
 **Revisit:** mid/cqrs.md
 **Revisit by:** 2026-06-02
 
+## 2026-06-23
+**Topic:** CQRS — ValidationBehavior re-test
+**What happened:** Still 0/10 on writing the class from scratch. On follow-up (why IEnumerable vs IValidator), said "find the right one" — wrong direction. Got "we need all validators" right but missed: you run ALL of them (not filter), and IEnumerable is safe when no validator is registered.
+**Root cause:** Gap not closed since May. Needs to write this class by hand at least once.
+**Fix / key insight:** IEnumerable<IValidator<TRequest>> because: (1) multiple validators per request type are valid and all must run; (2) if no validator registered, IEnumerable returns empty — singular IValidator throws a DI exception. Guard with if (!_validators.Any()) return await next().
+**Revisit:** mid/cqrs.md
+**Revisit by:** 2026-06-28
+
 ## 2026-05-28
 **Topic:** Delegates — foundational gap
 **What happened:** Did not know what a delegate is at all. The word had no meaning.
